@@ -1,0 +1,39 @@
+services:
+  db:
+    image: timescale/timescaledb:latest-pg14
+    restart: always
+    environment:
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=onboardpi
+    volumes:
+      - ./data/pg:/var/lib/postgresql/data
+  web:
+    build: ./web
+    restart: always
+    ports:
+      - 80:8080
+    volumes:
+      - ./data:/var/lib/onboardpi/data
+    environment:
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_HOST=db
+      - POSTGRES_DB=onboardpi
+      - SETTINGS_DIR=/var/lib/onboardpi/data
+    depends_on:
+      - db
+  obd:
+    build: ./obd
+    restart: always
+    privileged: true
+    ports:
+      - 60000:60000
+    volumes:
+      - ./data:/var/lib/onboardpi/data:ro
+      - /dev:/dev
+    environment:
+      - SETTINGS_DIR=/var/lib/onboardpi/data
+      - OAP_HOST=172.17.0.1
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - web

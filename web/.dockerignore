@@ -1,0 +1,15 @@
+node_modules
+npm-debug.log
+.gitignore
+Dockerfile
+
+# Ignore client node_modules but include client source
+client/node_modules
+
+# mocha test suite
+test
+.mocharc.js 
+
+# test suite mock data if exists
+data/settings.json
+data/test.db

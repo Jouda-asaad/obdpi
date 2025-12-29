@@ -1,0 +1,6 @@
+obd==0.7.2
+protobuf~=3.19
+uvicorn
+asyncio
+obd-socketio
+ELM327-Emulator
