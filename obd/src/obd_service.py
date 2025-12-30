@@ -31,19 +31,19 @@ class OBDService():
         self.connection = obd.OBD("init") # a temp connection to nowhere so self.connection instantiated
 
 
-    async def connect(self, portstr: str = None):
+    async def connect(self, portstr: str = None, baudrate: int = None):
         async with self.__lock:
-            self.__connect(portstr)
+            self.__connect(portstr, baudrate)
         
 
-    def __connect(self, portstr: str = None):
+    def __connect(self, portstr: str = None, baudrate: int = None):
         if self.connection.is_connected() or self.__is_connecting_now.is_set():
             return
         self.__is_connecting_now.set()
-        if portstr is None:
+        if portstr is None and baudrate is None:
             params = self.config.load_connection_params()
         else:
-            params = {"portstr": portstr}
+            params = {"portstr": portstr, "baudrate": baudrate}
 
         self.connection = obd.OBD(
             params.get("portstr"),
@@ -308,8 +308,8 @@ class OBDService():
 
 
         @sio.event
-        async def connect_obd(sid, portstr=None):
-            await self.connect(portstr)  
+        async def connect_obd(sid, portstr=None, baudrate=None):
+            await self.connect(portstr, baudrate)  
             await sio.emit("connect_obd", self.connection.is_connected())
 
 

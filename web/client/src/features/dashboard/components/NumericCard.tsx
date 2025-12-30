@@ -32,15 +32,35 @@ export function NumericCard({ sensor, onClick }: NumericCardProps) {
                 } : {},
             }}
         >
-            <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center' }}>
-                <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 1, mb: 1 }}>
+            <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', overflow: 'hidden', p: 1.5 }}>
+                <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    title={name}
+                    sx={{
+                        textTransform: 'uppercase',
+                        letterSpacing: 0.5,
+                        mb: 0.5,
+                        maxHeight: '2.4em',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        textAlign: 'center',
+                        width: '100%',
+                        fontSize: '0.65rem',
+                        lineHeight: 1.2,
+                        flexShrink: 0,
+                    }}
+                >
                     {name}
                 </Typography>
-                <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5 }}>
-                    <Typography variant="h3" fontWeight="bold" color="primary.main">
+                <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5, flexShrink: 0 }}>
+                    <Typography variant="h4" fontWeight="bold" color="primary.main">
                         {typeof value === 'number' ? value.toFixed(1) : value}
                     </Typography>
-                    <Typography variant="body1" color="text.secondary">
+                    <Typography variant="body2" color="text.secondary">
                         {unit}
                     </Typography>
                 </Box>

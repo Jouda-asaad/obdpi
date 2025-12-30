@@ -60,19 +60,35 @@ function SortableCard({ sensor, onEdit }: SortableCardProps) {
         }
     };
 
-    const getColspan = () => sensor.type === 'curve' ? 12 : 6;
-    const getRowspan = () => sensor.type === 'numeric' ? 1 : 2;
+    // Use custom colspan/rowspan or fall back to type-based defaults
+    const getDefaultColspan = () => {
+        switch (sensor.type) {
+            case 'curve': return 12;
+            default: return 6;
+        }
+    };
+
+    const getDefaultRowspan = () => {
+        switch (sensor.type) {
+            case 'numeric': return 1;
+            default: return 2;
+        }
+    };
+
+    const colspan = sensor.colspan ?? getDefaultColspan();
+    const rowspan = sensor.rowspan ?? getDefaultRowspan();
+    const rowHeight = rowspan === 1 ? 100 : rowspan === 2 ? 200 : 300;
 
     return (
         <Grid
-            size={{ xs: getColspan(), md: getColspan() / 2 }}
+            size={{ xs: colspan, md: Math.max(3, colspan / 2) }}
             ref={setNodeRef}
             style={style}
             {...attributes}
             {...listeners}
             sx={{
-                height: getRowspan() === 2 ? 200 : 100,
-                minHeight: getRowspan() === 2 ? 180 : 90,
+                height: rowHeight,
+                minHeight: rowHeight - 20,
             }}
         >
             {getCardComponent()}

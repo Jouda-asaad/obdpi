@@ -12,6 +12,8 @@ import {
     MenuItem,
     Autocomplete,
     Box,
+    Typography,
+    Slider,
 } from '@mui/material';
 import type { Sensor, OBDCommand } from '../../../types';
 import { useOBD } from '../../../contexts/SocketContext';
@@ -30,6 +32,19 @@ const CARD_TYPES = [
     { value: 'gauge-semi', label: 'Gauge (Semi)' },
     { value: 'curve', label: 'Curve Chart' },
     { value: 'numeric', label: 'Numeric' },
+];
+
+const WIDTH_MARKS = [
+    { value: 3, label: '¼' },
+    { value: 6, label: '½' },
+    { value: 9, label: '¾' },
+    { value: 12, label: 'Full' },
+];
+
+const HEIGHT_MARKS = [
+    { value: 1, label: 'S' },
+    { value: 2, label: 'M' },
+    { value: 3, label: 'L' },
 ];
 
 export function CardForm({ open, onClose, onSave, onDelete, initialData, isNew = false }: CardFormProps) {
@@ -63,6 +78,20 @@ export function CardForm({ open, onClose, onSave, onDelete, initialData, isNew =
         if (sensor.id && onDelete) {
             onDelete(sensor.id);
             onClose();
+        }
+    };
+
+    const getDefaultColspan = () => {
+        switch (sensor.type) {
+            case 'curve': return 12;
+            default: return 6;
+        }
+    };
+
+    const getDefaultRowspan = () => {
+        switch (sensor.type) {
+            case 'numeric': return 1;
+            default: return 2;
         }
     };
 
@@ -119,6 +148,39 @@ export function CardForm({ open, onClose, onSave, onDelete, initialData, isNew =
                             />
                         </>
                     )}
+
+                    {/* Card Size Controls */}
+                    <Box sx={{ mt: 1 }}>
+                        <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+                            Card Width
+                        </Typography>
+                        <Slider
+                            value={sensor.colspan ?? getDefaultColspan()}
+                            onChange={(_, value) => setSensor({ ...sensor, colspan: value as number })}
+                            step={3}
+                            marks={WIDTH_MARKS}
+                            min={3}
+                            max={12}
+                            valueLabelDisplay="auto"
+                            valueLabelFormat={(v) => `${Math.round((v / 12) * 100)}%`}
+                        />
+                    </Box>
+
+                    <Box>
+                        <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+                            Card Height
+                        </Typography>
+                        <Slider
+                            value={sensor.rowspan ?? getDefaultRowspan()}
+                            onChange={(_, value) => setSensor({ ...sensor, rowspan: value as number })}
+                            step={1}
+                            marks={HEIGHT_MARKS}
+                            min={1}
+                            max={3}
+                            valueLabelDisplay="auto"
+                            valueLabelFormat={(v) => v === 1 ? 'Small' : v === 2 ? 'Medium' : 'Large'}
+                        />
+                    </Box>
                 </Box>
             </DialogContent>
             <DialogActions>

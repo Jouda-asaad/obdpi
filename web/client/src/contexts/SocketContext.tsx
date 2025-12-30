@@ -11,7 +11,7 @@ interface OBDContextValue {
     isConnected: boolean;
     status: string;
     watchingData: ResponseSet;
-    connect: () => Promise<boolean>;
+    connect: (portstr?: string, baudrate?: number) => Promise<boolean>;
     disconnect: () => void;
     watch: (cmds: string[]) => void;
     unwatch: (cmds: string[]) => void;
@@ -82,14 +82,17 @@ export function OBDProvider({ children }: { children: ReactNode }) {
         };
     }, []);
 
-    const connect = useCallback((): Promise<boolean> => {
+    const connect = useCallback((portstr?: string, baudrate?: number): Promise<boolean> => {
         return new Promise((resolve) => {
             if (!socket) {
                 resolve(false);
                 return;
             }
-            socket.emit('connect_obd');
+            socket.emit('connect_obd', portstr, baudrate);
             socket.once('connect_obd', (result: boolean) => {
+                // Request status update to refresh UI
+                socket.emit('status');
+                socket.emit('is_connected');
                 resolve(result);
             });
         });
