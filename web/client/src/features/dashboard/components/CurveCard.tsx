@@ -3,6 +3,7 @@ import { Card, CardContent, Typography, Box } from '@mui/material';
 import { LineChart, Line, ResponsiveContainer, YAxis } from 'recharts';
 import { useOBD } from '../../../contexts/SocketContext';
 import type { Sensor } from '../../../types';
+import { normalizeUnit, formatValue, getShortName } from '../../../utils/units';
 
 interface CurveCardProps {
     sensor: Sensor;
@@ -21,20 +22,24 @@ export function CurveCard({ sensor, onClick }: CurveCardProps) {
     const [dataPoints, setDataPoints] = useState<DataPoint[]>([]);
 
     const response = watchingData[sensor.command];
-    const value = response?.value;
-    const unit = response?.unit ?? '';
-    const name = response?.command?.desc ?? sensor.command;
+    const rawValue = response?.value;
+    const rawUnit = response?.unit ?? '';
+    const rawName = response?.command?.desc ?? sensor.command;
+
+    // Standardize units
+    const unit = normalizeUnit(rawUnit);
+    const name = getShortName(rawName);
 
     useEffect(() => {
-        if (typeof value === 'number') {
+        if (typeof rawValue === 'number') {
             setDataPoints(prev => {
-                const newPoints = [...prev, { time: Date.now(), value }];
+                const newPoints = [...prev, { time: Date.now(), value: rawValue }];
                 return newPoints.slice(-MAX_DATA_POINTS);
             });
         }
-    }, [value, response?.time]);
+    }, [rawValue, response?.time]);
 
-    const currentValue = typeof value === 'number' ? value.toFixed(1) : '--';
+    const currentValue = typeof rawValue === 'number' ? formatValue(rawValue, rawUnit) : '--';
 
     return (
         <Card
@@ -55,7 +60,12 @@ export function CurveCard({ sensor, onClick }: CurveCardProps) {
         >
             <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column', p: 2 }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1 }}>
-                    <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 1 }}>
+                    <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        title={rawName}
+                        sx={{ textTransform: 'uppercase', letterSpacing: 1 }}
+                    >
                         {name}
                     </Typography>
                     <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5 }}>

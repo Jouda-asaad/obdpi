@@ -1,6 +1,7 @@
 import { Card, CardContent, Typography, Box } from '@mui/material';
 import { useOBD } from '../../../contexts/SocketContext';
 import type { Sensor } from '../../../types';
+import { normalizeUnit, formatValue, getShortName } from '../../../utils/units';
 
 interface NumericCardProps {
     sensor: Sensor;
@@ -11,9 +12,14 @@ export function NumericCard({ sensor, onClick }: NumericCardProps) {
     const { watchingData } = useOBD();
     const response = watchingData[sensor.command];
 
-    const value = response?.value ?? '--';
-    const unit = response?.unit ?? '';
-    const name = response?.command?.desc ?? sensor.command;
+    const rawValue = response?.value ?? '--';
+    const rawUnit = response?.unit ?? '';
+    const rawName = response?.command?.desc ?? sensor.command;
+
+    // Standardize units and format values
+    const unit = normalizeUnit(rawUnit);
+    const value = typeof rawValue === 'number' ? formatValue(rawValue, rawUnit) : rawValue;
+    const name = getShortName(rawName);
 
     return (
         <Card
@@ -36,7 +42,7 @@ export function NumericCard({ sensor, onClick }: NumericCardProps) {
                 <Typography
                     variant="caption"
                     color="text.secondary"
-                    title={name}
+                    title={rawName}
                     sx={{
                         textTransform: 'uppercase',
                         letterSpacing: 0.5,
@@ -58,7 +64,7 @@ export function NumericCard({ sensor, onClick }: NumericCardProps) {
                 </Typography>
                 <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5, flexShrink: 0 }}>
                     <Typography variant="h4" fontWeight="bold" color="primary.main">
-                        {typeof value === 'number' ? value.toFixed(1) : value}
+                        {value}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
                         {unit}

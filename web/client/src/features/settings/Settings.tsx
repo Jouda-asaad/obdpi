@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import {
     Container,
     Typography,
@@ -27,10 +27,21 @@ import SpeedIcon from '@mui/icons-material/Speed';
 import CableIcon from '@mui/icons-material/Cable';
 import InfoIcon from '@mui/icons-material/Info';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import PowerIcon from '@mui/icons-material/Power';
+import HistoryIcon from '@mui/icons-material/History';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useOBD } from '../../contexts/SocketContext';
 
 const COMMON_BAUDRATES = [9600, 19200, 38400, 57600, 115200, 230400, 460800, 500000];
+
+// Common port paths for manual selection
+const COMMON_PORTS = [
+    '/dev/ttyUSB0',
+    '/dev/ttyUSB1',
+    '/dev/ttyACM0',
+    '/dev/rfcomm0',
+    '/dev/rfcomm1',
+];
 
 // localStorage keys
 const STORAGE_KEYS = {
@@ -38,7 +49,12 @@ const STORAGE_KEYS = {
     selectedPort: 'obd_selectedPort',
     selectedBaudrate: 'obd_selectedBaudrate',
     supportedOnly: 'supportedOnly',
+    autoConnect: 'obd_autoConnect',
+    connectionHistory: 'obd_connectionHistory',
 };
+
+// Maximum connection history entries
+const MAX_HISTORY = 5;
 
 export function Settings() {
     const { isDark, toggleTheme } = useTheme();
@@ -48,16 +64,27 @@ export function Settings() {
     const [portName, setPortName] = useState<string>('--');
     const [protocolName, setProtocolName] = useState<string>('--');
     const [supportedOnly, setSupportedOnly] = useState(() => localStorage.getItem(STORAGE_KEYS.supportedOnly) === 'true');
+    const [autoConnect, setAutoConnect] = useState(() => localStorage.getItem(STORAGE_KEYS.autoConnect) === 'true');
 
     // Connection settings - initialize from localStorage
     const [availablePorts, setAvailablePorts] = useState<string[]>([]);
     const [selectedPort, setSelectedPort] = useState<string>(() => localStorage.getItem(STORAGE_KEYS.selectedPort) || '');
     const [selectedBaudrate, setSelectedBaudrate] = useState<number | ''>(() => {
         const saved = localStorage.getItem(STORAGE_KEYS.selectedBaudrate);
-        return saved ? parseInt(saved, 10) : '';
+        return saved && saved !== '' ? parseInt(saved, 10) : '';
     });
     const [customPort, setCustomPort] = useState<string>(() => localStorage.getItem(STORAGE_KEYS.customPort) || '');
     const [loadingPorts, setLoadingPorts] = useState(false);
+    const [connectionHistory, setConnectionHistory] = useState<string[]>(() => {
+        try {
+            return JSON.parse(localStorage.getItem(STORAGE_KEYS.connectionHistory) || '[]');
+        } catch {
+            return [];
+        }
+    });
+
+    // Track if auto-connect has been attempted
+    const autoConnectAttempted = useRef(false);
 
     // Fetch connection details when connected
     useEffect(() => {
@@ -78,10 +105,13 @@ export function Settings() {
                 getAvailablePorts(),
                 new Promise<string[]>((_, reject) => setTimeout(() => reject(new Error('Timeout')), 5000))
             ]);
-            setAvailablePorts(ports || []);
+            // Merge with common ports (removing duplicates)
+            const allPorts = [...new Set([...(ports || []), ...COMMON_PORTS])];
+            setAvailablePorts(allPorts);
         } catch (err) {
             console.warn('Failed to load ports:', err);
-            setAvailablePorts([]);
+            // Still show common ports even if scan fails
+            setAvailablePorts(COMMON_PORTS);
         } finally {
             setLoadingPorts(false);
         }
@@ -93,6 +123,24 @@ export function Settings() {
             loadPorts();
         }
     }, [isConnected, loadPorts]);
+
+    // Auto-connect on startup
+    useEffect(() => {
+        if (autoConnect && !isConnected && !autoConnectAttempted.current && (customPort || selectedPort)) {
+            autoConnectAttempted.current = true;
+            const port = customPort || selectedPort || undefined;
+            const baudrate = selectedBaudrate || undefined;
+            setConnecting(true);
+            connect(port, baudrate).finally(() => setConnecting(false));
+        }
+    }, [autoConnect, isConnected, customPort, selectedPort, selectedBaudrate, connect]);
+
+    // Save to connection history
+    const saveToHistory = (port: string) => {
+        const newHistory = [port, ...connectionHistory.filter(p => p !== port)].slice(0, MAX_HISTORY);
+        setConnectionHistory(newHistory);
+        localStorage.setItem(STORAGE_KEYS.connectionHistory, JSON.stringify(newHistory));
+    };
 
     // Save custom port to localStorage
     const handleCustomPortChange = (value: string) => {
@@ -121,25 +169,35 @@ export function Settings() {
     };
 
     const handleConnect = async () => {
+        if (connecting) return; // Prevent double-click
         setConnecting(true);
         try {
             const port = customPort || selectedPort || undefined;
             const baudrate = selectedBaudrate || undefined;
             const result = await connect(port, baudrate);
-            if (result) {
-                // Connection successful - status will update via socket events
-                console.log('Connected successfully');
+            if (result && port) {
+                saveToHistory(port);
             }
         } catch (err) {
             console.error('Connection failed:', err);
         } finally {
-            setConnecting(false);
+            // Small delay to prevent flicker
+            setTimeout(() => setConnecting(false), 300);
         }
+    };
+
+    const handleAutoConnectChange = (checked: boolean) => {
+        setAutoConnect(checked);
+        localStorage.setItem(STORAGE_KEYS.autoConnect, String(checked));
     };
 
     const handleSupportedOnlyChange = (checked: boolean) => {
         setSupportedOnly(checked);
         localStorage.setItem(STORAGE_KEYS.supportedOnly, String(checked));
+    };
+
+    const handleHistorySelect = (port: string) => {
+        handleCustomPortChange(port);
     };
 
     return (
@@ -160,8 +218,8 @@ export function Settings() {
                             </Typography>
                         </Box>
                         <Chip
-                            label={isConnected ? 'Connected' : 'Disconnected'}
-                            color={isConnected ? 'success' : 'default'}
+                            label={isConnected ? 'Connected' : connecting ? 'Connecting...' : 'Disconnected'}
+                            color={isConnected ? 'success' : connecting ? 'warning' : 'default'}
                         />
                     </Box>
 
@@ -185,7 +243,7 @@ export function Settings() {
                                         value={selectedPort}
                                         label="Port"
                                         onChange={(e) => handleSelectedPortChange(e.target.value)}
-                                        disabled={loadingPorts}
+                                        disabled={loadingPorts || connecting}
                                     >
                                         <MenuItem value="">
                                             <em>Auto-detect</em>
@@ -200,7 +258,7 @@ export function Settings() {
                                 <Tooltip title="Refresh available ports">
                                     <IconButton
                                         onClick={loadPorts}
-                                        disabled={loadingPorts}
+                                        disabled={loadingPorts || connecting}
                                         color="primary"
                                     >
                                         {loadingPorts ? <CircularProgress size={24} /> : <RefreshIcon />}
@@ -208,11 +266,25 @@ export function Settings() {
                                 </Tooltip>
                             </Box>
 
-                            {/* Info about ports */}
-                            {availablePorts.length === 0 && !loadingPorts && (
-                                <Typography variant="caption" color="text.secondary">
-                                    No serial ports detected. For TCP/socket connections (like ELM327-emulator), use the custom port field below.
-                                </Typography>
+                            {/* Connection History */}
+                            {connectionHistory.length > 0 && (
+                                <Box>
+                                    <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
+                                        <HistoryIcon fontSize="small" /> Recent connections:
+                                    </Typography>
+                                    <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
+                                        {connectionHistory.map((port) => (
+                                            <Chip
+                                                key={port}
+                                                label={port}
+                                                size="small"
+                                                variant="outlined"
+                                                onClick={() => handleHistorySelect(port)}
+                                                sx={{ cursor: 'pointer', fontSize: '0.7rem' }}
+                                            />
+                                        ))}
+                                    </Box>
+                                </Box>
                             )}
 
                             {/* Custom Port Input */}
@@ -223,7 +295,8 @@ export function Settings() {
                                 value={customPort}
                                 onChange={(e) => handleCustomPortChange(e.target.value)}
                                 fullWidth
-                                helperText="For ELM327-emulator, use: socket://host.docker.internal:35000"
+                                disabled={connecting}
+                                helperText="For ELM327-emulator TCP: socket://host.docker.internal:35000"
                             />
 
                             {/* Baudrate Selection */}
@@ -233,6 +306,7 @@ export function Settings() {
                                     value={selectedBaudrate}
                                     label="Baudrate"
                                     onChange={(e) => handleBaudrateChange(e.target.value as number | '')}
+                                    disabled={connecting}
                                 >
                                     <MenuItem value="">
                                         <em>Auto-detect</em>
@@ -249,7 +323,11 @@ export function Settings() {
                                 variant="contained"
                                 onClick={handleConnect}
                                 disabled={connecting}
-                                startIcon={connecting ? <CircularProgress size={16} /> : null}
+                                startIcon={connecting ? <CircularProgress size={16} color="inherit" /> : null}
+                                sx={{
+                                    minHeight: 42,
+                                    transition: 'all 0.2s ease',
+                                }}
                             >
                                 {connecting ? 'Connecting...' : 'Connect'}
                             </Button>
@@ -260,6 +338,24 @@ export function Settings() {
 
             <Paper sx={{ borderRadius: 2 }}>
                 <List>
+                    <ListItem>
+                        <ListItemIcon>
+                            <PowerIcon />
+                        </ListItemIcon>
+                        <ListItemText
+                            primary="Auto-Connect"
+                            secondary="Automatically connect on app startup"
+                        />
+                        <ListItemSecondaryAction>
+                            <Switch
+                                checked={autoConnect}
+                                onChange={(e) => handleAutoConnectChange(e.target.checked)}
+                            />
+                        </ListItemSecondaryAction>
+                    </ListItem>
+
+                    <Divider />
+
                     <ListItem>
                         <ListItemIcon>
                             <DarkModeIcon />
@@ -295,7 +391,7 @@ export function Settings() {
 
             <Box sx={{ mt: 4, textAlign: 'center' }}>
                 <Typography variant="body2" color="text.secondary">
-                    OnBoardPi v2.0.0 (React)
+                    OnBoardPi v2.1.0 (React)
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
                     Vehicle diagnostics and monitoring

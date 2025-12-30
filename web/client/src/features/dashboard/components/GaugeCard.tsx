@@ -1,6 +1,7 @@
 import { Card, CardContent, Typography, Box } from '@mui/material';
 import { useOBD } from '../../../contexts/SocketContext';
 import type { Sensor } from '../../../types';
+import { normalizeUnit, getShortName } from '../../../utils/units';
 
 interface GaugeCardProps {
     sensor: Sensor;
@@ -27,7 +28,6 @@ function Gauge({ value, min = 0, max = 100, type = 'full' }: { value: number; mi
             y: cy + r * Math.sin(angleRad),
         };
     };
-
     const describeArc = (cx: number, cy: number, r: number, start: number, end: number) => {
         const startPoint = polarToCartesian(cx, cy, r, start);
         const endPoint = polarToCartesian(cx, cy, r, end);
@@ -72,11 +72,15 @@ export function GaugeCard({ sensor, onClick }: GaugeCardProps) {
     const { watchingData } = useOBD();
     const response = watchingData[sensor.command];
 
-    const value = typeof response?.value === 'number' ? response.value : 0;
-    const unit = response?.unit ?? '';
-    const name = response?.command?.desc ?? sensor.command;
+    const rawValue = typeof response?.value === 'number' ? response.value : 0;
+    const rawUnit = response?.unit ?? '';
+    const rawName = response?.command?.desc ?? sensor.command;
     const min = sensor.min ?? 0;
     const max = sensor.max ?? 100;
+
+    // Standardize units
+    const unit = normalizeUnit(rawUnit);
+    const name = getShortName(rawName);
 
     return (
         <Card
@@ -96,7 +100,22 @@ export function GaugeCard({ sensor, onClick }: GaugeCardProps) {
             }}
         >
             <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', p: 2, overflow: 'hidden' }}>
-                <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 1, mb: 1, flexShrink: 0 }}>
+                <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    title={rawName}
+                    sx={{
+                        textTransform: 'uppercase',
+                        letterSpacing: 1,
+                        mb: 1,
+                        flexShrink: 0,
+                        textAlign: 'center',
+                        maxWidth: '100%',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                    }}
+                >
                     {name}
                 </Typography>
                 <Box sx={{
@@ -108,7 +127,7 @@ export function GaugeCard({ sensor, onClick }: GaugeCardProps) {
                     maxHeight: '100%',
                     overflow: 'hidden',
                 }}>
-                    <Gauge value={value} min={min} max={max} type={sensor.type} />
+                    <Gauge value={rawValue} min={min} max={max} type={sensor.type} />
                 </Box>
                 <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>
                     {unit}
@@ -117,4 +136,3 @@ export function GaugeCard({ sensor, onClick }: GaugeCardProps) {
         </Card>
     );
 }
-
